@@ -331,6 +331,25 @@ final class EventLogTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function metaWithInvalidUtf8IsPersistedWithReplacementCharacters(): void
+    {
+        $serverRequest = new ServerRequest('https://example.com/index.php?%ADd+allow_url_include%3D1', 'POST');
+
+        $this->dispatch(new BlocklistMatched('preset.owasp-crs.blocklist', $serverRequest, MatchResult::matched('owasp', [
+            'owasp_rule_id' => 933100,
+            'owasp_matched_variable' => 'ARGS_NAMES',
+            'owasp_matched_value' => "\xADd allow_url_include=1",
+        ])));
+
+        $rows = $this->fetchAllEventRows();
+        self::assertCount(1, $rows);
+        self::assertIsString($rows[0]['meta']);
+        $meta = json_decode($rows[0]['meta'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($meta);
+        self::assertSame("\u{FFFD}d allow_url_include=1", $meta['owasp_matched_value']);
+    }
+
+    #[Test]
     public function trackHitBelowTheThresholdIsLoggedAsTrackMatched(): void
     {
         $this->get(ExtensionConfiguration::class)->set('firewall', ['eventLogEnabled' => '1', 'eventLogTypes' => self::DEFAULT_EVENT_LOG_TYPES . ',track_matched']);

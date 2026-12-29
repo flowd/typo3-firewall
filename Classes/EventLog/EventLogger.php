@@ -86,13 +86,18 @@ final class EventLogger
      * result would not fit the meta column; an oversized meta must never
      * make the insert fail, because that would drop the audit record.
      *
+     * Invalid UTF-8 is replaced with U+FFFD instead of failing the encoding:
+     * matcher metadata such as the OWASP matched value carries decoded,
+     * attacker-controlled bytes, e.g. the 0xAD soft hyphen of
+     * CVE-2024-4577 probes.
+     *
      * @param array<string, scalar|array<string, mixed>|null> $meta
      */
     private function encodeMeta(array $meta): string
     {
         $encodedMeta = json_encode(
             array_filter($meta, static fn(bool|int|float|string|array|null $value): bool => $value !== null && $value !== []),
-            JSON_THROW_ON_ERROR
+            JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE
         );
         if (strlen($encodedMeta) > self::MAX_META_BYTES) {
             return json_encode(
